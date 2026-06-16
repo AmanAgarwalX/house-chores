@@ -26,9 +26,13 @@ const TURN_DOC = doc(db, "meta", "turn");
 
 export function subscribeProfiles(cb: (profiles: Profile[]) => void) {
   const q = query(collection(db, "profiles"), orderBy("order", "asc"));
-  return onSnapshot(q, (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Profile, "id">) })));
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Profile, "id">) })));
+    },
+    (err) => console.error("profiles listener error:", err),
+  );
 }
 
 export async function createProfile(name: string): Promise<string> {
@@ -56,10 +60,27 @@ export async function createProfile(name: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 export function subscribeChores(cb: (chores: Chore[]) => void) {
-  const q = query(collection(db, "chores"), orderBy("order", "asc"));
-  return onSnapshot(q, (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Chore, "id">) })));
-  });
+  // NOTE: we deliberately do NOT use Firestore orderBy("order") here. A query
+  // ordered by a field silently excludes documents that lack that field, so a
+  // single chore missing `order` would make the whole list look empty. Read the
+  // whole collection and sort client-side instead — resilient to missing/odd
+  // `order` values (those fall back to the end, tie-broken by title).
+  return onSnapshot(
+    collection(db, "chores"),
+    (snap) => {
+      const chores = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Chore, "id">),
+      }));
+      chores.sort((a, b) => {
+        const ao = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+        const bo = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+        return ao !== bo ? ao - bo : a.title.localeCompare(b.title);
+      });
+      cb(chores);
+    },
+    (err) => console.error("chores listener error:", err),
+  );
 }
 
 /** Populate the chores collection from defaults the first time it's empty. */
@@ -107,9 +128,13 @@ export async function reorderChores(ordered: Chore[]) {
 /* ------------------------------------------------------------------ */
 
 export function subscribeTurn(cb: (turn: TurnState | null) => void) {
-  return onSnapshot(TURN_DOC, (snap) => {
-    cb(snap.exists() ? (snap.data() as TurnState) : null);
-  });
+  return onSnapshot(
+    TURN_DOC,
+    (snap) => {
+      cb(snap.exists() ? (snap.data() as TurnState) : null);
+    },
+    (err) => console.error("turn listener error:", err),
+  );
 }
 
 /**
@@ -190,7 +215,11 @@ export function subscribeHistory(cb: (entries: HistoryEntry[]) => void) {
     orderBy("completedAt", "desc"),
     limit(200),
   );
-  return onSnapshot(q, (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HistoryEntry, "id">) })));
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HistoryEntry, "id">) })));
+    },
+    (err) => console.error("history listener error:", err),
+  );
 }
