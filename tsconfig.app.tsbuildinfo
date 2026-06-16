@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/config.ts","./src/db.ts","./src/firebase.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/choreboard.tsx","./src/components/header.tsx","./src/components/history.tsx","./src/components/managechores.tsx","./src/components/profilesetup.tsx","./src/hooks/uselocalprofileid.ts"],"version":"5.9.3"}
